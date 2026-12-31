@@ -49,7 +49,9 @@ function stageSlide(state, rand) {
   place(state, 'red', 1088, 318, rand);
   place(state, 'yellow', 884, 296, rand); // guard
   place(state, 'red', 918, 430, rand);
-  const running = place(state, 'red', 742, 322, rand);
+  place(state, 'yellow', 1052, 300, rand);
+  place(state, 'red', 986, 348, rand);
+  const running = place(state, 'red', 806, 318, rand);
   running.moving = true; running.vx = 300; running.vy = 14; running.spin = 1;
   state.activeId = running.id;
   state.brushTrail = sweptPath(running.x, running.y, -34);
@@ -74,7 +76,7 @@ function stageAim(state, rand) {
   state.brushTrail = sweptPath(896, 330, 26);
   state.aimAngle = Math.atan2(352 - HACK.y, 1032 - HACK.x) - 0.030;
   state.power = 53; state.spin = 1; state.sweep = 0;
-  state.message = 'Your stone — aim with the mouse, hold SPACE for weight.';
+  state.message = 'Your stone — aim, hold SPACE for weight.';
   state.subMessage = 'Q/E picks the handle: this one curls right, around the guard. Release to deliver.';
 }
 
@@ -102,7 +104,7 @@ function stageHouse(state, rand) {
   state.brushTrail = sweptPath(990, 292, -40);
   state.aimAngle = Math.atan2(350 - HACK.y, 1026 - HACK.x) + 0.012;
   state.power = 86; state.spin = -1; state.sweep = 0;
-  state.message = 'Hammer stone! Take out the yellow shot stone to win the end.';
+  state.message = 'Hammer stone! Take out the yellow shot to win.';
   state.subMessage = 'Firm weight, nose-on hit — the prediction line shows the take-out.';
 }
 
