@@ -8,8 +8,11 @@
 browser: a top-down sheet with the house, hog and tee lines, red vs yellow
 stones, aim / weight / curl control, sweeping that visibly bends the line,
 elastic stone collisions, hammer and last-stone advantage, eight ends
-against an AI skip, and a final scoreboard. Plain static files, fully
-offline, every pixel drawn in code — no images, fonts or network requests.
+against an AI skip, and a final scoreboard. Broadcast presentation: a
+live HOUSE CAM inset magnifying the scoring stones, crowd stands,
+floodlights, LED boards, motion ghosts and ice spray. Plain static
+files, fully offline, every pixel drawn in code — no images, fonts or
+network requests.
 
 ## Play
 
