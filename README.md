@@ -8,9 +8,15 @@
 browser: a top-down sheet with the house, hog and tee lines, red vs yellow
 stones, aim / weight / curl control, sweeping that visibly bends the line,
 elastic stone collisions, hammer and last-stone advantage, eight ends
-against an AI skip, and a final scoreboard. Broadcast presentation: a
-live HOUSE CAM inset magnifying the scoring stones, crowd stands,
-floodlights, LED boards, motion ghosts and ice spray. Plain static
+against an AI skip, and a final scoreboard. Three AI skips to choose
+from — **Rookie** wobbles, **Pro** reads the house, **Champion**
+simulates candidate shots through the real physics before calling one
+(keys 1/2/3, D cycles) — plus a **Challenge Ladder** of five preset
+shots (draw to the button, take-out, around the guard, double
+take-out, hammer for two) worth three stars each, 15 in total
+(key C). Broadcast presentation: a live HOUSE CAM inset magnifying
+the scoring stones, crowd stands, floodlights, LED boards, motion
+ghosts and ice spray. Plain static
 files, fully offline, every pixel drawn in code — no images, fonts or
 network requests.
 
@@ -30,16 +36,20 @@ python3 -m http.server 8080 --directory game
 - Draw to the button, guard the house, or take out the shot stone. Closest
   stone scores; the hammer changes hands after a scored end. Eight ends,
   then the trophy. **R** restarts.
+- **1/2/3** pick the AI skip (Rookie / Pro / Champion), **D** cycles it,
+  **C** opens the Challenge Ladder (five preset shots, ★15), **Esc**
+  returns to the menu, **M** mutes.
 
 ## Layout
 
 - `game/index.html` — the page; `game/src/` holds the modules, one job
   each: `main.js` (match flow), `render.js` (all drawing), `physics.js`
   (slide, curl, collisions), `input.js`, `ai.js` (the opposing skip),
-  `scoring.js`, `shots.js` (screenshot staging) and `audio.js`
+  `scoring.js`, `challenges.js` (the five-shot ladder), `shots.js`
+  (screenshot staging) and `audio.js`
   (synthesised WebAudio sound).
 - `screenshots/` — the judge's screenshots; `shots.json` lists the staged
-  scenes (`?shot=slide|aim|house|score&seed=1`).
+  scenes (`?shot=slide|aim|challenge|score&seed=1`).
 - `main.ts` packs `game/` and `screenshots/` into `/output` and writes
   `dossier.json` via `vendor/makefun-game.ts`.
 
