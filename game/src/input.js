@@ -36,7 +36,8 @@ export function attachInput(canvas, handlers) {
 
   canvas.addEventListener('pointerdown', (event) => {
     canvas.setPointerCapture?.(event.pointerId);
-    handlers.onPress();
+    const p = toView(event);
+    handlers.onPress(p.x, p.y);
   });
   canvas.addEventListener('pointerup', () => handlers.onRelease());
   canvas.addEventListener('pointercancel', () => handlers.onRelease());
@@ -53,6 +54,12 @@ export function attachInput(canvas, handlers) {
     else if (key === 'r') handlers.onRestart();
     else if (key === 'enter') handlers.onConfirm();
     else if (key === 'm') handlers.onMuteToggle();
+    else if (key === '1') handlers.onDifficulty('rookie');
+    else if (key === '2') handlers.onDifficulty('pro');
+    else if (key === '3') handlers.onDifficulty('champion');
+    else if (key === 'd') handlers.onCycleDifficulty();
+    else if (key === 'c') handlers.onChallenge();
+    else if (key === 'escape') handlers.onMenu();
   });
   window.addEventListener('keyup', (event) => {
     const key = event.key.toLowerCase();

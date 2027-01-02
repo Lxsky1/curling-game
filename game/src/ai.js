@@ -4,8 +4,67 @@
 // when it holds the hammer. Every plan is a real angle/weight/handle
 // triple fed through the same physics the player uses, with human error.
 
-import { HACK, HOUSE, FRICTION, powerToSpeed, distToButton } from './physics.js';
-import { houseStones, otherTeam } from './scoring.js';
+import {
+  HACK, HOUSE, FRICTION, powerToSpeed, distToButton,
+  createStone, launchStone, stepStones, anyMoving, removalReason,
+} from './physics.js';
+import { houseStones, otherTeam, scoreEnd } from './scoring.js';
+
+/** Three skips to play against. Rookie wobbles and rarely sweeps;
+ *  Champion reads the house by simulating candidate shots through
+ *  the real physics and picking the line that scores best. */
+export const DIFFICULTIES = {
+  rookie: { id: 'rookie', label: 'ROOKIE', error: 2.4, sweepChance: 0.22, candidates: 0 },
+  pro: { id: 'pro', label: 'PRO', error: 1.0, sweepChance: 0.55, candidates: 6 },
+  champion: { id: 'champion', label: 'CHAMPION', error: 0.42, sweepChance: 0.9, candidates: 20 },
+};
+export const DIFFICULTY_ORDER = ['rookie', 'pro', 'champion'];
+
+/** Simulate one candidate delivery on cloned stones; value the house
+ *  it leaves: counting stones dominate, then who sits shot, then how
+ *  close each side's best stone lies. Higher is better for Yellow. */
+function simulateCandidate(state, plan) {
+  const stones = state.stones.filter((s) => !s.removed).map((s) => ({ ...s, moving: false, vx: 0, vy: 0 }));
+  const thrown = createStone('yellow', HACK.x, HACK.y);
+  launchStone(thrown, plan.angle, plan.power, plan.spin);
+  stones.push(thrown);
+  for (let t = 0; t < 12 && anyMoving(stones); t += 1 / 60) {
+    stepStones(stones, 1 / 60, plan.sweepPlan ? 0.85 : 0, thrown.id);
+  }
+  for (const s of stones) if (!s.removed && removalReason(s)) s.removed = true;
+  const result = scoreEnd(stones);
+  const ranked = houseStones(stones);
+  const bestYellow = ranked.find((r) => r.stone.team === 'yellow')?.dist ?? 220;
+  const bestRed = ranked.find((r) => r.stone.team === 'red')?.dist ?? 220;
+  let value = -bestYellow * 0.35 + bestRed * 0.22;
+  if (result.team === 'yellow') value += 120 + result.points * 55;
+  if (result.team === 'red') value -= 120 + result.points * 55;
+  if (ranked[0]?.stone.team === 'yellow') value += 45;
+  return value;
+}
+
+/** Try small line/weight variations of the called shot and keep the
+ *  one the simulation likes best (the skip reading the ice). */
+function refineBySimulation(state, plan, count) {
+  let best = plan;
+  let bestValue = simulateCandidate(state, plan);
+  const offsets = [
+    [-0.006, 0], [0.006, 0], [0, -3], [0, 3], [-0.012, 2], [0.012, 2],
+    [-0.004, -5], [0.004, 5], [0, -7], [0, 7], [-0.018, 4], [0.018, 4],
+    [-0.009, -3], [0.009, -3], [-0.003, 9], [0.003, -9], [0, 12],
+    [-0.024, 6], [0.024, 6], [0, -11],
+  ];
+  for (const [da, dp] of offsets.slice(0, count)) {
+    const candidate = {
+      ...plan,
+      angle: plan.angle + da,
+      power: Math.max(10, Math.min(100, plan.power + dp)),
+    };
+    const value = simulateCandidate(state, candidate);
+    if (value > bestValue) { best = candidate; bestValue = value; }
+  }
+  return best;
+}
 
 /** Weight whose unswept stone stops after travelling `distance` px. */
 function weightForDistance(distance) {
@@ -25,7 +84,8 @@ function aimAt(x, y, spin) {
  * and scores; `rand` is a () => [0,1) source. Returns the shot plus a
  * call the banner can announce ("Yellow calls the take-out…").
  */
-export function planAiShot(state, rand) {
+export function planAiShot(state, rand, difficulty = 'pro') {
+  const level = DIFFICULTIES[difficulty] ?? DIFFICULTIES.pro;
   const team = 'yellow';
   const foe = otherTeam(team);
   const ranked = houseStones(state.stones);
@@ -81,10 +141,13 @@ export function planAiShot(state, rand) {
     };
   }
 
-  // Execution error: small on line, small on weight, never superhuman.
-  plan.angle += err() * 0.0062;
-  plan.power = Math.max(10, Math.min(100, plan.power + err() * 3.4));
-  plan.sweepPlan = rand() < 0.55; // sometimes the sweepers save the shot
+  plan.sweepPlan = rand() < level.sweepChance;
+  // Pro and Champion read the ice: simulate candidate lines first.
+  if (level.candidates > 0) plan = refineBySimulation(state, plan, level.candidates);
+  // Execution error, scaled by level: Rookie wobbles, Champion is metronomic.
+  plan.angle += err() * 0.0062 * level.error;
+  plan.power = Math.max(10, Math.min(100, plan.power + err() * 3.4 * level.error));
+  plan.difficulty = level.id;
   return plan;
 }
 

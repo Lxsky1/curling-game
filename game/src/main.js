@@ -9,8 +9,9 @@ import {
   removalReason, predictPath, ENDS_IN_MATCH,
 } from './physics.js';
 import { TEAMS, scoreEnd, nextHammer, teamToThrow, matchVerdict, shotStone } from './scoring.js';
-import { planAiShot } from './ai.js';
-import { draw } from './render.js';
+import { planAiShot, DIFFICULTIES, DIFFICULTY_ORDER } from './ai.js';
+import { CHALLENGES, setupChallenge, judgeChallenge, totalStars } from './challenges.js';
+import { draw, MENU_LAYOUT } from './render.js';
 import { attachInput } from './input.js';
 import { stageShot } from './shots.js';
 import { wakeAudio, clack, releaseSound, setSweepSound, scoreChime, fanfare } from './audio.js';
@@ -23,7 +24,10 @@ const shotName = params.get('shot');
 const shotSeed = Number(params.get('seed') || 1);
 
 const state = {
-  phase: 'aim', // aim | charge | slide | aiAim | endScore | matchOver
+  phase: 'menu', // menu | aim | charge | slide | aiAim | endScore | matchOver | challengeScore
+  mode: 'match', // match (8 ends vs AI) | challenge (5-shot ladder)
+  difficulty: 'pro', // rookie | pro | champion — keys 1/2/3 or D
+  challengeIndex: 0, challengeStars: [], challengeResult: null,
   end: 1, scores: { red: 0, yellow: 0 }, hammer: 'red', nextHammer: 'yellow',
   turnTeam: 'yellow', stones: [], thrown: { red: 0, yellow: 0 },
   aimAngle: 0, power: 52, spin: 1, sweep: 0, activeId: null,
@@ -70,11 +74,11 @@ function beginTurn() {
   } else {
     state.phase = 'aiAim';
     phaseTimer = 1.25;
-    aiPlan = planAiShot(state, Math.random);
+    aiPlan = planAiShot(state, Math.random, state.difficulty);
     state.aimAngle = aiPlan.angle;
     state.power = aiPlan.power;
     state.spin = aiPlan.spin;
-    say(aiPlan.call, 'Watch the line Yellow picks — then answer it with your next stone.');
+    say(aiPlan.call, `${DIFFICULTIES[state.difficulty].label} skip · watch the line Yellow picks, then answer it.`);
   }
   refreshPrediction();
 }
@@ -93,7 +97,7 @@ function deliver(team, angle, power, spin) {
   const kind = power < 47 ? 'guard weight' : power < 61 ? 'draw weight' : power < 87 ? 'hit weight' : 'peel weight';
   say(
     team === 'red' ? `Away it goes — ${kind}, curling ${spin > 0 ? 'right ↷' : 'left ↶'}!` : `Yellow delivers — ${kind}.`,
-    team === 'red' ? 'SWEEP with SPACE or by scrubbing the mouse to carry it further and straighter.' : 'The yellow sweepers judge the line…',
+    team === 'red' ? 'SWEEP with SPACE or by scrubbing the mouse to carry it further and straighter.' : `The ${DIFFICULTIES[state.difficulty].label} sweepers judge the line…`,
   );
 }
 
@@ -108,6 +112,7 @@ function settle() {
   }
   state.activeId = null;
   state.sweep = 0;
+  if (state.mode === 'challenge') { settleChallenge(removedNotes); return; }
   const total = state.thrown.red + state.thrown.yellow;
   if (total >= 16) {
     const result = scoreEnd(state.stones);
@@ -128,6 +133,63 @@ function settle() {
   beginTurn();
   if (removedNotes.length) state.subMessage = removedNotes[0];
   else if (shot) state.subMessage = `${TEAMS[shot.team].name} sits shot. ${state.subMessage}`;
+}
+
+/** Challenge stone stopped: judge it, bank the stars, show the verdict. */
+function settleChallenge(removedNotes) {
+  const result = judgeChallenge(state);
+  state.challengeResult = result;
+  const banked = state.challengeStars[state.challengeIndex] || 0;
+  state.challengeStars[state.challengeIndex] = Math.max(banked, result.stars);
+  state.phase = 'challengeScore';
+  const last = state.challengeIndex >= CHALLENGES.length - 1;
+  say(
+    `${result.stars ? '★'.repeat(result.stars) + '☆'.repeat(3 - result.stars) : 'No stars'} — ${result.text}`,
+    last
+      ? `Ladder complete: ${totalStars(state)} / 15 stars. Enter for the menu, R to retry this shot.`
+      : `Total ${totalStars(state)} / 15 stars · Enter / click for the next challenge, R to retry.${removedNotes.length ? ' ' + removedNotes[0] : ''}`,
+  );
+  if (!muted) scoreChime(result.stars, result.success);
+}
+
+function beginChallenge(index) {
+  state.mode = 'challenge';
+  const c = setupChallenge(state, index);
+  state.phase = 'aim';
+  state.aimAngle = Math.atan2(c.target.y - HACK.y, c.target.x - HACK.x) - c.spin * 0.03;
+  say(`${c.name} — ${c.goal}`,
+    `One stone, up to ★★★ · aim with the mouse, Q/E handle, hold SPACE for weight · Esc menu, R retry.`);
+  refreshPrediction();
+}
+
+function advanceAfterChallenge() {
+  if (state.challengeIndex >= CHALLENGES.length - 1) { showMenu(); return; }
+  beginChallenge(state.challengeIndex + 1);
+}
+
+/** Menu over a live sheet: pick a skip (1/2/3), then match or ladder. */
+function showMenu() {
+  const keepDifficulty = state.difficulty;
+  const keepStars = state.challengeStars;
+  stageShot(state, 'slide', 1);
+  state.difficulty = keepDifficulty;
+  state.challengeStars = keepStars;
+  state.phase = 'menu';
+  state.mode = 'match';
+  state.prediction = null;
+  say('冰上棋局 Curling Clash — choose your game.',
+    '1 Rookie · 2 Pro · 3 Champion skip · Enter: 8-end match · C: Challenge Ladder (★15).');
+}
+
+function setDifficulty(id) {
+  if (!DIFFICULTIES[id]) return;
+  state.difficulty = id;
+  if (state.phase === 'menu') showMenu();
+  else say(`AI skip set to ${DIFFICULTIES[id].label}.`,
+    id === 'champion'
+      ? 'Champion simulates candidate shots through the physics before calling one.'
+      : id === 'rookie' ? 'Rookie wobbles on line and weight — a gentle first match.'
+      : 'Pro reads the house and sweeps with intent.');
 }
 
 function advanceAfterEnd() {
@@ -152,6 +214,7 @@ function advanceAfterEnd() {
 }
 
 function newMatch() {
+  state.mode = 'match';
   state.end = 1;
   state.scores = { red: 0, yellow: 0 };
   state.hammer = 'red'; // you hold last stone in the first end
@@ -163,8 +226,8 @@ function newMatch() {
   state.verdict = null;
   state.spin = 1;
   beginTurn();
-  say('Welcome to 冰上棋局 Curling Clash — you are RED, and you hold the hammer.',
-    'Yellow throws first. Draw to the button, guard it, take out theirs. Eight ends wins the trophy.');
+  say(`Welcome to 冰上棋局 Curling Clash — you are RED vs the ${DIFFICULTIES[state.difficulty].label} skip, and you hold the hammer.`,
+    'Yellow throws first. Draw, guard, take out. Eight ends wins the trophy · D changes skip, C challenges, Esc menu.');
 }
 
 const input = attachInput(canvas, {
@@ -175,15 +238,23 @@ const input = attachInput(canvas, {
       if (dx > 30) state.aimAngle = Math.max(-0.30, Math.min(0.30, Math.atan2(dy, dx)));
     }
   },
-  onPress() {
+  onPress(x = 0, y = 0) {
     wakeAudio();
     pointerHeld = true;
+    if (state.phase === 'menu') {
+      const hit = (r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      for (const card of MENU_LAYOUT.difficulty) if (hit(card)) { setDifficulty(card.id); return; }
+      if (hit(MENU_LAYOUT.challenge)) { state.challengeStars = state.challengeStars.length ? state.challengeStars : []; beginChallenge(0); return; }
+      if (hit(MENU_LAYOUT.match)) { newMatch(); return; }
+      return;
+    }
     if (state.phase === 'aim') {
       state.phase = 'charge';
       state.power = 14;
       chargeDir = 1;
       say('Setting the weight… release to deliver!', 'Green is draw weight · amber hits · red peels it through.');
     } else if (state.phase === 'endScore') advanceAfterEnd();
+    else if (state.phase === 'challengeScore') advanceAfterChallenge();
     else if (state.phase === 'matchOver') newMatch();
   },
   onRelease() {
@@ -197,11 +268,25 @@ const input = attachInput(canvas, {
         'Aim wide of the target and let the curl bring it back.');
     }
   },
-  onRestart() { if (!shotName) newMatch(); },
+  onRestart() {
+    if (shotName) return;
+    if (state.mode === 'challenge' && state.phase !== 'menu') beginChallenge(state.challengeIndex);
+    else if (state.phase !== 'menu') newMatch();
+  },
+  onDifficulty(id) { if (!shotName) setDifficulty(id); },
+  onCycleDifficulty() {
+    if (shotName) return;
+    const next = DIFFICULTY_ORDER[(DIFFICULTY_ORDER.indexOf(state.difficulty) + 1) % DIFFICULTY_ORDER.length];
+    setDifficulty(next);
+  },
+  onChallenge() { if (!shotName && state.phase !== 'slide') beginChallenge(0); },
+  onMenu() { if (!shotName) showMenu(); },
   onConfirm() {
     wakeAudio();
-    if (state.phase === 'aim') deliver('red', state.aimAngle, state.power, state.spin);
+    if (state.phase === 'menu') newMatch();
+    else if (state.phase === 'aim') deliver('red', state.aimAngle, state.power, state.spin);
     else if (state.phase === 'endScore') advanceAfterEnd();
+    else if (state.phase === 'challengeScore') advanceAfterChallenge();
     else if (state.phase === 'matchOver') newMatch();
   },
   onMuteToggle() { muted = !muted; if (muted) setSweepSound(0); },
@@ -269,7 +354,7 @@ window.addEventListener('resize', resize);
 resize();
 
 const staged = shotName ? stageShot(state, shotName, shotSeed) : false;
-if (!staged) newMatch();
+if (!staged) showMenu();
 else { refreshPrediction(); statusEl.textContent = state.message; }
 
 let last = performance.now();

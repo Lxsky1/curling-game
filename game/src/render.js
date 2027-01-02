@@ -9,6 +9,19 @@ import {
   TEE_X, BACK_X, STONE_R, STONES_PER_END, ENDS_IN_MATCH, seededRandom,
 } from './physics.js';
 import { TEAMS, houseStones } from './scoring.js';
+import { DIFFICULTIES } from './ai.js';
+import { CHALLENGES, totalStars } from './challenges.js';
+
+/** Clickable menu geometry, shared with main.js hit-testing. */
+export const MENU_LAYOUT = {
+  difficulty: [
+    { id: 'rookie', x: 300, y: 408, w: 210, h: 74 },
+    { id: 'pro', x: 535, y: 408, w: 210, h: 74 },
+    { id: 'champion', x: 770, y: 408, w: 210, h: 74 },
+  ],
+  match: { x: 300, y: 500, w: 330, h: 62 },
+  challenge: { x: 650, y: 500, w: 330, h: 62 },
+};
 
 const FONT = '"Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
 
@@ -140,8 +153,8 @@ function drawSheet(ctx) {
   ctx.beginPath(); ctx.arc(0, 0, 128, 0, Math.PI * 2); ctx.stroke();
   ctx.strokeStyle = 'rgba(198,47,59,0.14)';
   ctx.beginPath(); ctx.arc(0, 0, 86, 0, Math.PI * 2); ctx.stroke();
-  text(ctx, '冰上棋局', 0, -24, 54, 'rgba(18,58,99,0.20)', 'center', 900);
-  text(ctx, 'CURLING CLASH', 0, 26, 25, 'rgba(18,58,99,0.22)', 'center', 900);
+  text(ctx, '冰上棋局', 0, -26, 66, 'rgba(18,58,99,0.26)', 'center', 900);
+  text(ctx, 'CURLING CLASH', 0, 30, 30, 'rgba(18,58,99,0.28)', 'center', 900);
   ctx.restore();
   // Pebble speckle and old broom/slide scratches frozen into the surface.
   for (const p of pebbles) {
@@ -206,7 +219,7 @@ function drawBrushTrail(ctx, trail) {
   if (!trail || trail.length < 2) return;
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const [w, style] of [[44, 'rgba(110,185,240,0.22)'], [30, 'rgba(165,220,252,0.34)'], [15, 'rgba(235,250,255,0.48)'], [5, 'rgba(255,255,255,0.65)']]) {
+  for (const [w, style] of [[56, 'rgba(110,185,240,0.26)'], [38, 'rgba(165,220,252,0.40)'], [19, 'rgba(235,250,255,0.55)'], [6, 'rgba(255,255,255,0.75)']]) {
     ctx.strokeStyle = style; ctx.lineWidth = w;
     ctx.beginPath();
     ctx.moveTo(trail[0].x, trail[0].y);
@@ -231,7 +244,7 @@ function drawStone(ctx, s, opts = {}) {
   const team = TEAMS[s.team] ?? TEAMS.red;
   ctx.save();
   ctx.translate(s.x, s.y);
-  const sc = 1.22 * (opts.scale ?? 1);
+  const sc = 1.32 * (opts.scale ?? 1);
   ctx.scale(sc, sc); // broadcast size: readable even as a thumbnail
   // Soft contact shadow, offset away from the floodlights.
   ctx.fillStyle = 'rgba(15,45,80,0.30)';
@@ -266,7 +279,7 @@ function drawStone(ctx, s, opts = {}) {
   if (opts.ring) {
     ctx.strokeStyle = opts.ring; ctx.lineWidth = 3.2;
     ctx.setLineDash([7, 5]);
-    ctx.beginPath(); ctx.arc(s.x, s.y, STONE_R * 1.22 + 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(s.x, s.y, STONE_R * 1.32 + 8, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
   }
 }
@@ -276,7 +289,7 @@ function drawSweeper(ctx, x, y, side, team, t, intensity) {
   const scrub = Math.sin(t * (10 + intensity * 16) + side * 2.1) * (5 + intensity * 8);
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(1.45, 1.45); // sweepers big enough to read at a glance
+  ctx.scale(1.72, 1.72); // sweepers big enough to read at a glance
   ctx.fillStyle = 'rgba(15,45,80,0.28)';
   ctx.beginPath(); ctx.ellipse(3, 16, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
   // Legs in stride, torso leaning into the broom.
@@ -359,10 +372,15 @@ function drawScoreboard(ctx, state) {
   roundRect(ctx, 40, 14, VIEW.w - 80, 82, 14); ctx.fill();
   ctx.strokeStyle = 'rgba(140,190,235,0.45)'; ctx.lineWidth = 1.6; ctx.stroke();
 
-  text(ctx, '冰上棋局', 66, 42, 32, '#ffffff', 'left', 900);
-  text(ctx, 'CURLING CLASH', 66, 72, 15, '#9fd0f5', 'left', 800);
-  text(ctx, `END ${Math.min(state.end, ENDS_IN_MATCH)} / ${ENDS_IN_MATCH}`, 300, 42, 29, '#ffd76a', 'center', 900);
-  text(ctx, state.end > ENDS_IN_MATCH ? 'EXTRA END' : '8 ends · closest stone scores', 300, 72, 13, '#b9d6ee', 'center', 600);
+  text(ctx, '冰上棋局', 64, 40, 38, '#ffffff', 'left', 900);
+  text(ctx, 'CURLING CLASH', 66, 74, 16, '#9fd0f5', 'left', 800);
+  if (state.mode === 'challenge') {
+    text(ctx, `★ CHALLENGE ${state.challengeIndex + 1}/${CHALLENGES.length}`, 330, 42, 25, '#ffd76a', 'center', 900);
+    text(ctx, 'one stone · up to ★★★', 330, 72, 14, '#b9d6ee', 'center', 700);
+  } else {
+    text(ctx, `END ${Math.min(state.end, ENDS_IN_MATCH)} / ${ENDS_IN_MATCH}`, 318, 42, 32, '#ffd76a', 'center', 900);
+    text(ctx, state.end > ENDS_IN_MATCH ? 'EXTRA END' : '8 ends · closest stone scores', 318, 72, 13, '#b9d6ee', 'center', 600);
+  }
 
   const teamPanel = (team, cx) => {
     const T = TEAMS[team];
@@ -378,7 +396,7 @@ function drawScoreboard(ctx, state) {
     text(ctx, T.label.toUpperCase(), cx - 100, 40, 18, '#ffffff', 'left', 900);
     if (hasHammer) text(ctx, '⚒ HAMMER · last stone', cx - 100, 64, 14.5, '#ffd76a', 'left', 800);
     else text(ctx, 'throws first', cx - 100, 64, 14.5, '#9fb9d4', 'left', 600);
-    text(ctx, String(state.scores[team]), cx + 108, 55, 54, '#ffffff', 'center', 900);
+    text(ctx, String(state.scores[team]), cx + 108, 55, 62, '#ffffff', 'center', 900);
     // Stones still to throw this end, as mini stones.
     const left = STONES_PER_END - state.thrown[team];
     for (let i = 0; i < STONES_PER_END; i++) {
@@ -386,13 +404,21 @@ function drawScoreboard(ctx, state) {
       ctx.beginPath(); ctx.arc(cx - 100 + i * 17, 80, 5.4, 0, Math.PI * 2); ctx.fill();
     }
   };
-  teamPanel('red', 560);
-  text(ctx, '—', 728, 55, 30, '#7fa6c9', 'center', 900);
-  teamPanel('yellow', 896);
+  if (state.mode === 'challenge') {
+    ctx.fillStyle = 'rgba(255,215,106,0.14)';
+    roundRect(ctx, 500, 24, 520, 62, 10); ctx.fill();
+    ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2; ctx.stroke();
+    text(ctx, `LADDER ★ ${totalStars(state)} / 15`, 760, 46, 34, '#ffd76a', 'center', 900);
+    text(ctx, CHALLENGES[state.challengeIndex].name.replace(/^\d+ · /, '').toUpperCase(), 760, 74, 14, '#ffffff', 'center', 800);
+  } else {
+    teamPanel('red', 560);
+    text(ctx, '—', 728, 55, 30, '#7fa6c9', 'center', 900);
+    teamPanel('yellow', 896);
+  }
   ctx.fillStyle = state.phase === 'matchOver' ? '#33506e' : '#d7263d';
   roundRect(ctx, 1106, 27, 84, 30, 15); ctx.fill();
   text(ctx, state.phase === 'matchOver' ? 'FULL TIME' : '● LIVE', 1148, 43, 16, '#ffffff', 'center', 900);
-  text(ctx, 'R · restart', 1148, 70, 13, '#9fb9d4', 'center', 600);
+  text(ctx, `${DIFFICULTIES[state.difficulty].label} AI · D`, 1148, 70, 13.5, '#ffd76a', 'center', 800);
 }
 
 /** Bottom bar: the call, weight meter with draw/take-out zones, handle. */
@@ -401,7 +427,7 @@ function drawControlBar(ctx, state, t) {
   roundRect(ctx, 40, VIEW.h - 104, VIEW.w - 80, 88, 14); ctx.fill();
   ctx.strokeStyle = 'rgba(140,190,235,0.45)'; ctx.lineWidth = 1.6; ctx.stroke();
 
-  text(ctx, state.message, 66, VIEW.h - 76, 21.5, '#ffffff', 'left', 850);
+  text(ctx, state.message, 66, VIEW.h - 76, 23, '#ffffff', 'left', 850);
   text(ctx, state.subMessage, 66, VIEW.h - 42, 15.5, '#a9c8e4', 'left', 600);
 
   // Weight meter: guard / draw / take-out zones painted like a gauge.
@@ -454,7 +480,7 @@ function drawControlBar(ctx, state, t) {
 
 /** Centre banner for end scoring and the final result. */
 function drawBanner(ctx, state) {
-  if (state.phase !== 'endScore' && state.phase !== 'matchOver') return;
+  if (state.phase !== 'endScore' && state.phase !== 'matchOver' && state.phase !== 'challengeScore') return;
   ctx.fillStyle = 'rgba(6,16,30,0.55)';
   ctx.fillRect(0, 100, VIEW.w, VIEW.h - 210);
   // Confetti frozen mid-fall over the sheet.
@@ -467,7 +493,7 @@ function drawBanner(ctx, state) {
     ctx.fillRect(-4, -2, 8, 4);
     ctx.restore();
   }
-  const bw = 720, bh = state.phase === 'matchOver' ? 300 : 238;
+  const bw = 760, bh = state.phase === 'matchOver' ? 300 : 252;
   const bx = (VIEW.w - bw) / 2, by = (VIEW.h - bh) / 2 - 16;
   ctx.fillStyle = 'rgba(9,24,44,0.96)';
   roundRect(ctx, bx, by, bw, bh, 20); ctx.fill();
@@ -480,6 +506,15 @@ function drawBanner(ctx, state) {
     text(ctx, r.text, VIEW.w / 2, by + 152, 18, '#ffffff', 'center', 650);
     text(ctx, `RED ${state.scores.red} — ${state.scores.yellow} YELLOW · ⚒ hammer: ${TEAMS[state.nextHammer].name}`,
       VIEW.w / 2, by + 192, 18, '#ffd76a', 'center', 800);
+  } else if (state.phase === 'challengeScore' && state.challengeResult) {
+    const r = state.challengeResult;
+    text(ctx, r.name.toUpperCase(), VIEW.w / 2, by + 42, 20, '#9fd0f5', 'center', 800);
+    text(ctx, '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars), VIEW.w / 2, by + 98, 62, '#ffd76a', 'center', 900);
+    text(ctx, r.text, VIEW.w / 2, by + 152, 19, '#ffffff', 'center', 650);
+    text(ctx, `Ladder total ★ ${totalStars(state)} / 15`, VIEW.w / 2, by + 190, 19, '#ffd76a', 'center', 800);
+    text(ctx, state.challengeIndex >= CHALLENGES.length - 1
+      ? 'Enter: menu · R: retry this shot' : 'Enter / click: next challenge · R: retry for more stars',
+      VIEW.w / 2, by + 224, 16, '#a9c8e4', 'center', 650);
   } else if (state.phase === 'matchOver') {
     text(ctx, '🏆 FULL TIME', VIEW.w / 2, by + 52, 24, '#9fd0f5', 'center', 800);
     text(ctx, `RED ${state.scores.red} — ${state.scores.yellow} YELLOW`, VIEW.w / 2, by + 118, 58, '#ffffff', 'center', 900);
@@ -494,7 +529,7 @@ function drawBanner(ctx, state) {
 /** Broadcast house-cam: a magnified live inset of the house, top-left,
  *  so the scoring stones are readable even in a shrunk screenshot. */
 function drawHouseCam(ctx, state) {
-  const px = 82, py = 136, pw = 252, ph = 196;
+  const px = 66, py = 128, pw = 292, ph = 222;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 5;
   ctx.fillStyle = 'rgba(8,22,40,0.94)';
@@ -508,7 +543,7 @@ function drawHouseCam(ctx, state) {
   text(ctx, 'HOUSE CAM', px + 96, py + 21.5, 16, '#ffffff', 'left', 900);
   text(ctx, `END ${Math.min(state.end, ENDS_IN_MATCH)}`, px + pw - 14, py + 21.5, 14, '#ffd76a', 'right', 900);
   // Magnified house: rings and every stone near it, scaled to fit.
-  const cx = px + pw / 2, cy = py + 118, k = 0.62;
+  const cx = px + pw / 2, cy = py + 132, k = 0.72;
   ctx.save();
   roundRect(ctx, px + 8, py + 40, pw - 16, ph - 48, 10); ctx.clip();
   const ice = ctx.createRadialGradient(cx - 30, cy - 34, 10, cx, cy, 150);
@@ -525,7 +560,7 @@ function drawHouseCam(ctx, state) {
   for (const s of state.stones) {
     if (s.removed) continue;
     const dx = (s.x - HOUSE.x) * k, dy = (s.y - HOUSE.y) * k;
-    if (Math.abs(dx) > pw / 2 - 4 || Math.abs(dy) > 74) continue;
+    if (Math.abs(dx) > pw / 2 - 4 || Math.abs(dy) > 84) continue;
     drawStone(ctx, { ...s, x: cx + dx, y: cy + dy }, { scale: k });
   }
   ctx.restore();
@@ -555,6 +590,60 @@ function drawMotionGhosts(ctx, state, t) {
       1 + rand() * 2.2, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+/** Challenge goal card: the shot asked for, stars banked, stone count. */
+function drawChallengeHud(ctx, state) {
+  if (state.mode !== 'challenge' || state.phase === 'menu') return;
+  const c = CHALLENGES[state.challengeIndex];
+  ctx.fillStyle = 'rgba(7,18,34,0.92)';
+  roundRect(ctx, 40, 452, 452, 108, 14); ctx.fill();
+  ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2; ctx.stroke();
+  text(ctx, `★ CHALLENGE LADDER · ${state.challengeIndex + 1}/${CHALLENGES.length}`, 62, 478, 15, '#ffd76a', 'left', 900);
+  text(ctx, c.name.replace(/^\d+ · /, ''), 62, 506, 25, '#ffffff', 'left', 900);
+  text(ctx, c.goal, 62, 536, 14.5, '#b9d6ee', 'left', 600);
+  const banked = state.challengeStars[state.challengeIndex] || 0;
+  text(ctx, '★'.repeat(banked) + '☆'.repeat(3 - banked), 470, 506, 26, '#ffd76a', 'right', 900);
+  text(ctx, `total ★${totalStars(state)}/15`, 470, 536, 14, '#b9d6ee', 'right', 700);
+}
+
+/** Opening menu over the live sheet: big title, skip cards, two modes. */
+function drawMenu(ctx, state) {
+  if (state.phase !== 'menu') return;
+  ctx.fillStyle = 'rgba(5,14,28,0.72)';
+  ctx.fillRect(0, 100, VIEW.w, VIEW.h - 100);
+  text(ctx, '冰上棋局', VIEW.w / 2, 196, 88, '#ffffff', 'center', 900);
+  text(ctx, 'CURLING CLASH', VIEW.w / 2, 258, 40, '#ffd76a', 'center', 900);
+  text(ctx, '8 ends vs the AI skip · hammer, sweeping, take-outs — or climb the Challenge Ladder',
+    VIEW.w / 2, 300, 19, '#d7e9f8', 'center', 650);
+  text(ctx, 'CHOOSE YOUR SKIP  (keys 1 · 2 · 3)', VIEW.w / 2, 382, 17, '#9fd0f5', 'center', 900);
+  const blurbs = {
+    rookie: ['1 · ROOKIE', 'wobbles, gentle first match'],
+    pro: ['2 · PRO', 'reads the house, sweeps hard'],
+    champion: ['3 · CHAMPION', 'simulates every candidate shot'],
+  };
+  for (const card of MENU_LAYOUT.difficulty) {
+    const selected = state.difficulty === card.id;
+    ctx.fillStyle = selected ? 'rgba(255,215,106,0.96)' : 'rgba(16,38,64,0.95)';
+    roundRect(ctx, card.x, card.y, card.w, card.h, 14); ctx.fill();
+    ctx.strokeStyle = selected ? '#ffffff' : 'rgba(140,190,235,0.6)';
+    ctx.lineWidth = selected ? 3 : 1.6; ctx.stroke();
+    text(ctx, blurbs[card.id][0], card.x + card.w / 2, card.y + 26, 21,
+      selected ? '#14263e' : '#ffffff', 'center', 900);
+    text(ctx, blurbs[card.id][1], card.x + card.w / 2, card.y + 54, 13,
+      selected ? '#3d5875' : '#a9c8e4', 'center', 650);
+  }
+  const button = (r, label, sub, fill) => {
+    ctx.fillStyle = fill;
+    roundRect(ctx, r.x, r.y, r.w, r.h, 16); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.stroke();
+    text(ctx, label, r.x + r.w / 2, r.y + 24, 24, '#ffffff', 'center', 900);
+    text(ctx, sub, r.x + r.w / 2, r.y + 47, 13.5, 'rgba(255,255,255,0.85)', 'center', 650);
+  };
+  button(MENU_LAYOUT.match, '▶  START MATCH', 'Enter · 8 ends, hammer & trophy', '#c62f3b');
+  button(MENU_LAYOUT.challenge, '★  CHALLENGE LADDER', 'C · 5 preset shots, 15 stars', '#1d5fae');
+  text(ctx, 'Mouse aims · Q/E handle · hold SPACE for weight · sweep while it runs · M mute',
+    VIEW.w / 2, 598, 15, '#a9c8e4', 'center', 600);
 }
 
 /** Main entry: paint one frame of the whole game. */
@@ -598,8 +687,10 @@ export function draw(ctx, state, t) {
     drawSweeper(ctx, active.x - 34, active.y + 62, 1, active.team, t, intensity);
   }
 
-  if (state.phase !== 'endScore' && state.phase !== 'matchOver') drawHouseCam(ctx, state);
+  if (state.phase !== 'endScore' && state.phase !== 'matchOver' && state.phase !== 'challengeScore') drawHouseCam(ctx, state);
+  drawChallengeHud(ctx, state);
   drawScoreboard(ctx, state);
   drawControlBar(ctx, state, t);
   drawBanner(ctx, state);
+  drawMenu(ctx, state);
 }
